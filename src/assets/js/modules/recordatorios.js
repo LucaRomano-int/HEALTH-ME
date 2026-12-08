@@ -37,7 +37,7 @@ function recordatorioAEvento(r) {
     id: String(r.id),
     title: r.titulo,
     color: r.tipo === "horario" ? "#f59e0b" : "#5cb8bc",
-    extendedProps: { idRecordatorio: r.id, tipo: r.tipo, repeticion: r.repeticion }
+    extendedProps: { idRecordatorio: r.id, tipo: r.tipo, repeticion: r.repeticion, fechaHora: r.fecha_hora, tituloOriginal: r.titulo, fechaFin: r.fecha_fin || null }
   };
   if (r.repeticion === "diaria" || r.repeticion === "semanal") {
     const [a, m, d] = fecha.split("-").map(Number);
@@ -168,6 +168,76 @@ async function abrirConfigAlarma(id, alGuardar) {
   };
 }
 
+/**
+ * REAGENDAR un recordatorio (api/recordatorios.php, acción "reagendar").
+ * r = { id, titulo, fechaHora ("AAAA-MM-DD HH:MM:SS"), repeticion }. alGuardar(respuesta) se llama cuando el servidor confirmó.
+ */
+function hmAbrirReagendar(r, alGuardar) {
+  const seRepite = r.repeticion === "diaria" || r.repeticion === "semanal";
+  const campoFecha = hmCampo({
+    id: "hm-reag-fecha", label: "Nueva fecha y hora", tipo: "datetime-local", valor: hmAInputFechaHora(r.fechaHora),
+    atributos: seRepite ? { required: "required" } : { required: "required", min: hmAhoraInput() }
+  });
+  const campoMotivo = hmCampo({ id: "hm-reag-motivo", label: "Motivo (opcional)", valor: "", atributos: { maxlength: "255" } });
+  const estado = hmEstado();
+  const cuerpo = hmEl("div", { className: "hm-config-cuerpo" },
+    hmEl("p", { className: "hm-texto hm-texto-fuerte", text: r.titulo }),
+    hmEl("p", { className: "hm-texto", text: "Fecha y hora actual: " + hmFecha(r.fechaHora) }),
+    seRepite ? hmEl("p", { className: "hm-nota", text: "Este recordatorio se repite: al reagendarlo se mueve toda la serie a partir de la nueva fecha." }) : null,
+    campoFecha.fila, campoMotivo.fila, estado);
+  const btnCancelar = hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel hm-btn", text: "Cancelar" });
+  const btnGuardar = hmEl("button", { type: "button", className: "modal-btn modal-btn-save hm-btn", text: "Reagendar" });
+  const dlg = hmDialogo({ titulo: "Reagendar", cuerpo, acciones: [btnCancelar, btnGuardar], focoInicial: campoFecha.input });
+  btnCancelar.onclick = () => dlg.cerrar();
+
+  btnGuardar.onclick = async () => {
+    if (!campoFecha.input.value) {
+      estado.mostrar("Elegí la nueva fecha y hora.", true);
+      campoFecha.input.focus();
+      return;
+    }
+    btnGuardar.disabled = true;
+    estado.mostrar("Guardando…");
+    const g = await hmApi("recordatorios.php", { accion: "reagendar", id: r.id, fecha_hora: campoFecha.input.value, motivo: campoMotivo.input.value.trim() });
+    btnGuardar.disabled = false;
+    if (!g.ok) {
+      estado.mostrar(g.estado === 403 ? (g.mensaje || "No tenés permiso para reagendar este recordatorio.") : hmTextoError(g, "No pudimos reagendar el recordatorio."), true);
+      return;
+    }
+    dlg.cerrar();
+    if (typeof alGuardar === "function") alGuardar(g.datos);
+    hmAvisarCambio(); // alarmas.js vuelve a revisar enseguida con la fecha nueva
+  };
+}
+
+/** Historial de cambios de fecha de un recordatorio (acción "reagendas"). */
+async function hmAbrirReagendas(id, titulo) {
+  const cuerpo = hmEl("div", { className: "hm-config-cuerpo" },
+    hmEl("p", { className: "hm-texto hm-texto-fuerte", text: titulo }),
+    hmEl("p", { className: "hm-ayuda", role: "status", text: "Cargando…" }));
+  const btnCerrar = hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel hm-btn", text: "Cerrar" });
+  const dlg = hmDialogo({ titulo: "Cambios de fecha", cuerpo, acciones: [btnCerrar], focoInicial: btnCerrar });
+  btnCerrar.onclick = () => dlg.cerrar();
+
+  const r = await hmApi("recordatorios.php", { accion: "reagendas", id });
+  if (!dlg.overlay.isConnected) return;
+  cuerpo.lastChild.remove();
+  if (!r.ok) {
+    cuerpo.append(hmEl("p", { className: "hm-estado-msg hm-error", role: "alert", text: hmTextoError(r, "No pudimos cargar los cambios de fecha.") }));
+    return;
+  }
+  const lista = (r.datos && r.datos.reagendas) || [];
+  if (lista.length === 0) {
+    cuerpo.append(hmEl("p", { className: "hm-texto", text: "Este recordatorio nunca se movió." }));
+    return;
+  }
+  cuerpo.append(hmEl("ul", { className: "hm-lista-simple" }, lista.map((x) => {
+    let texto = `${hmFechaCorta(x.fecha_anterior)} → ${hmFechaCorta(x.fecha_nueva)} · el ${hmFechaCorta(x.cambiado_en).split(" ")[0]}`;
+    if (x.motivo) texto += ` · «${x.motivo}»`;
+    return hmEl("li", { text: texto });
+  })));
+}
+
 function renderRecordatoriosModule(description) {
   const container = document.createElement("div");
   container.className = "recordatorios-wrapper";
@@ -198,6 +268,7 @@ function renderRecordatoriosModule(description) {
   const avisoElem = document.createElement("p");
   avisoElem.style.cssText = "margin: 10px 0 0; font-size: 14px; font-weight: 600; display: none;";
   container.appendChild(avisoElem);
+  let avisoTrasCarga = "";
   function mostrarAviso(texto, esError = false) {
     avisoElem.textContent = texto;
     avisoElem.style.color = esError ? "#ef4444" : "#334155";
@@ -371,9 +442,11 @@ function renderRecordatoriosModule(description) {
           <label>Fecha y Hora:</label>
           <p id="detalleFechaHora" style="margin: 0; font-size: 16px; color: #334155; font-weight: 600;"></p>
         </div>
-        <div class="modal-actions" style="margin-top: 20px;">
+        <button type="button" class="hm-enlace-btn" id="btnVerReagendas">Ver cambios de fecha</button>
+        <div class="modal-actions hm-acciones-detalle" style="margin-top: 20px;">
           <button type="button" class="modal-btn modal-btn-cancel" id="btnCerrarDetalle">Cerrar</button>
           <button type="button" class="modal-btn modal-btn-save" id="btnConfigurarAlarma">Configurar alarma</button>
+          <button type="button" class="modal-btn modal-btn-save" id="btnReagendar">Reagendar</button>
           <button type="button" class="modal-btn" id="btnEliminarRecordatorio" style="background-color: #ef4444; color: white;">Eliminar</button>
         </div>
       </div>
@@ -401,10 +474,12 @@ function renderRecordatoriosModule(description) {
           fallo(new Error("listar"));
           return;
         }
-        mostrarAviso("");
+        mostrarAviso(avisoTrasCarga);   // un aviso pendiente (p. ej. "reagendado") sobrevive a la recarga del calendario
+        avisoTrasCarga = "";
         
         // NUEVO: Ocultar controles si es acompañante
         if (r.datos.rol_usuario === "acompañante") {
+          soloLecturaCalendario = true;
           // Ocultar botón principal "Crear recordatorio"
           const btnCrearMain = document.getElementById("btnCrearRecordatorio");
           if (btnCrearMain) btnCrearMain.style.display = "none";
@@ -451,6 +526,8 @@ function renderRecordatoriosModule(description) {
     const errorServidor = document.getElementById("errorServidor");
     const btnEliminar = document.getElementById("btnEliminarRecordatorio");
     let idParaEliminar = null;
+    let eventoAbierto = null;
+    let soloLecturaCalendario = false;
 
     const btnCerrarDetalle = document.getElementById("btnCerrarDetalle");
     const txtDetalleTitulo = document.getElementById("detalleTitulo");
@@ -530,6 +607,12 @@ function renderRecordatoriosModule(description) {
 
       txtDetalleFechaHora.textContent = fechaInicio;
       idParaEliminar = evento.extendedProps ? evento.extendedProps.idRecordatorio : null;
+      eventoAbierto = evento;
+      // El acompañante puede ver los cambios de fecha pero no reagendar
+      const btnReag = document.getElementById("btnReagendar");
+      if (btnReag) btnReag.style.display = idParaEliminar && !soloLecturaCalendario ? "" : "none";
+      const btnVerReag = document.getElementById("btnVerReagendas");
+      if (btnVerReag) btnVerReag.style.display = idParaEliminar ? "" : "none";
       btnEliminar.style.display = idParaEliminar ? "" : "none";
       const btnCfg = document.getElementById("btnConfigurarAlarma");
       if (btnCfg) btnCfg.style.display = idParaEliminar ? "" : "none";
@@ -635,6 +718,28 @@ function renderRecordatoriosModule(description) {
         calendar.refetchEvents();
         cargarTomas();
         hmAvisarCambio();
+      };
+    }
+
+    // "Reagendar" y "Ver cambios de fecha"
+    const btnReagendar = document.getElementById("btnReagendar");
+    if (btnReagendar) {
+      btnReagendar.onclick = () => {
+        if (!idParaEliminar || !eventoAbierto) return;
+        const p = eventoAbierto.extendedProps || {};
+        hmAbrirReagendar({ id: idParaEliminar, titulo: p.tituloOriginal || eventoAbierto.title, fechaHora: p.fechaHora, repeticion: p.repeticion }, (res) => {
+          cerrarModalDetalle();
+          avisoTrasCarga = `Recordatorio reagendado. Pasó del ${hmFechaCorta(res.fecha_anterior)} al ${hmFechaCorta(res.fecha_nueva)}.`;
+          calendar.refetchEvents();
+          cargarTomas();
+        });
+      };
+    }
+    const btnVerReagendas = document.getElementById("btnVerReagendas");
+    if (btnVerReagendas) {
+      btnVerReagendas.onclick = () => {
+        if (!idParaEliminar || !eventoAbierto) return;
+        hmAbrirReagendas(idParaEliminar, (eventoAbierto.extendedProps && eventoAbierto.extendedProps.tituloOriginal) || eventoAbierto.title);
       };
     }
 

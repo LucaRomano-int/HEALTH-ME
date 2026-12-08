@@ -124,7 +124,10 @@ function hmAviso() {
   return el;
 }
 
-function hmConfirmar({ titulo = "Confirmar", mensaje = "", textoConfirmar = "Aceptar", textoCancelar = "Cancelar", peligro = false } = {}) {
+function hmConfirmar({ titulo = "Confirmar", mensaje = "", textoConfirmar = "Aceptar", textoCancelar = "Cancelar", peligro = false, texto = null, textoOk = null } = {}) {
+  // "texto" y "textoOk" son los nombres que usan las pantallas del histórico de stock y de las invitaciones
+  if (texto !== null) mensaje = texto;
+  if (textoOk !== null) textoConfirmar = textoOk;
   return new Promise((resolver) => {
     const previo = document.activeElement;
 
@@ -166,4 +169,132 @@ function hmConfirmar({ titulo = "Confirmar", mensaje = "", textoConfirmar = "Ace
     document.body.appendChild(overlay);
     (peligro ? btnCancelar : btnConfirmar).focus(); // en acciones destructivas el foco empieza en "Cancelar"
   });
+}
+
+/* ======================================================================
+ * Release 3 — ayudas accesibles compartidas (todas con prefijo hm)
+ * ====================================================================== */
+
+const hmPilaDialogos = [];
+let hmContadorDialogos = 0;
+
+/**
+ * Ventana accesible: role="dialog", foco inicial, Escape para cerrar, foco atrapado y devuelto al botón que la abrió.
+ * cuerpo: nodo (o lista de nodos); acciones: lista de botones; opciones.ancho: "ancho" para ventanas grandes.
+ * Devuelve { cerrar, overlay, caja }.
+ */
+function hmDialogo({ titulo, cuerpo, acciones = [], ancho = false, alCerrar = null, focoInicial = null }) {
+  const foco = document.activeElement;
+  const idTitulo = "hm-dlg-titulo-" + (++hmContadorDialogos);
+  const caja = hmEl("div", {
+    className: "modal-content hm-dialogo" + (ancho ? " hm-dialogo-ancho" : ""),
+    role: "dialog", "aria-modal": "true", "aria-labelledby": idTitulo, tabindex: "-1"
+  }, hmEl("h3", { id: idTitulo, text: titulo }), cuerpo,
+  acciones.length ? hmEl("div", { className: "modal-actions hm-dialogo-acciones" }, acciones) : null);
+  const overlay = hmEl("div", { className: "modal-overlay active hm-dialogo-overlay" }, caja);
+  const api = { cerrar, overlay, caja };
+
+  function enfocables() {
+    return Array.from(caja.querySelectorAll("a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"))
+      .filter((e) => !e.hidden && e.offsetParent !== null);
+  }
+  function teclado(e) {
+    if (hmPilaDialogos[hmPilaDialogos.length - 1] !== api) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cerrar(); return; }
+    if (e.key === "Tab") {
+      const lista = enfocables();
+      if (!lista.length) { e.preventDefault(); caja.focus(); return; }
+      const primero = lista[0], ultimo = lista[lista.length - 1];
+      if (e.shiftKey && (document.activeElement === primero || document.activeElement === caja)) { e.preventDefault(); ultimo.focus(); }
+      else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+    }
+  }
+  function cerrar() {
+    if (!overlay.isConnected) return;
+    overlay.remove();
+    document.removeEventListener("keydown", teclado, true);
+    const i = hmPilaDialogos.indexOf(api);
+    if (i >= 0) hmPilaDialogos.splice(i, 1);
+    if (foco && foco.isConnected && typeof foco.focus === "function") foco.focus();
+    if (typeof alCerrar === "function") alCerrar();
+  }
+  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) cerrar(); });
+  document.addEventListener("keydown", teclado, true);
+  hmPilaDialogos.push(api);
+  document.body.appendChild(overlay);
+  const inicial = (focoInicial && focoInicial.isConnected ? focoInicial : null) || enfocables()[0] || caja;
+  inicial.focus();
+  return api;
+}
+
+/**
+ * Zona de mensajes: un <div> con dos regiones (estado con aria-live="polite" y error con role="alert").
+ * .mostrar("texto", esError) muestra el mensaje; .mostrar("") lo borra.
+ */
+function hmEstado() {
+  const ok = hmEl("p", { className: "hm-estado-msg", role: "status", "aria-live": "polite" });
+  const err = hmEl("p", { className: "hm-estado-msg hm-error", role: "alert" });
+  const caja = hmEl("div", { className: "hm-estado-caja" }, ok, err);
+  caja.mostrar = (texto, esError = false) => {
+    ok.textContent = esError ? "" : (texto || "");
+    err.textContent = esError ? (texto || "") : "";
+  };
+  return caja;
+}
+
+/** Texto de error según el código de hmApi (0 = sin red, 401 = sesión vencida, 403 = sin permiso). */
+function hmTextoError(r, porDefecto = "No pudimos completar la operación.") {
+  if (r.estado === 0) return "No pudimos conectar con el servidor.";
+  if (r.estado === 401) return "Tu sesión venció. Volvé a iniciar sesión.";
+  return r.mensaje || porDefecto;
+}
+
+/** "2026-11-15 10:30:00" -> "15/11 10:30" */
+function hmFechaCorta(texto) {
+  const m = String(texto || "").match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+  if (!m) return "";
+  return `${m[3]}/${m[2]}` + (m[4] ? ` ${m[4]}:${m[5]}` : "");
+}
+
+/** Valor para un <input type="datetime-local"> a partir de "AAAA-MM-DD HH:MM:SS". */
+function hmAInputFechaHora(texto) {
+  const m = String(texto || "").match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+  return m ? `${m[1]}T${m[2]}` : "";
+}
+
+/** Ahora, en hora local del navegador, con el formato de <input type="datetime-local">. */
+function hmAhoraInput() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** Campo con etiqueta: devuelve { fila, input }. tipo: text|number|date|datetime-local|select|textarea. */
+function hmCampo({ id, label, tipo = "text", valor = "", atributos = {}, opciones = [], ayuda = "" }) {
+  let input;
+  if (tipo === "select") {
+    input = hmEl("select", { className: "hm-campo" }, opciones.map((o) => hmEl("option", { value: o.valor, text: o.texto })));
+  } else if (tipo === "textarea") {
+    input = hmEl("textarea", { className: "hm-campo", rows: "3" });
+  } else {
+    input = hmEl("input", { type: tipo, className: "hm-campo" });
+  }
+  input.id = id;
+  Object.entries(atributos).forEach(([k, v]) => input.setAttribute(k, v));
+  input.value = valor === null || valor === undefined ? "" : valor;
+  const idAyuda = ayuda ? id + "-ayuda" : null;
+  if (idAyuda) input.setAttribute("aria-describedby", idAyuda);
+  const fila = hmEl("div", { className: "hm-campo-grupo" }, hmEl("label", { for: id, text: label }), input,
+    ayuda ? hmEl("p", { className: "hm-ayuda", id: idAyuda, text: ayuda }) : null);
+  return { fila, input };
+}
+
+/** Copia texto al portapapeles (con alternativa para navegadores viejos). Devuelve una promesa con true/false. */
+async function hmCopiar(texto, inputRespaldo) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(texto); return true; }
+  } catch (_) { /* se prueba la alternativa */ }
+  try {
+    if (inputRespaldo) { inputRespaldo.focus(); inputRespaldo.select(); return document.execCommand("copy"); }
+  } catch (_) { /* sin permiso */ }
+  return false;
 }

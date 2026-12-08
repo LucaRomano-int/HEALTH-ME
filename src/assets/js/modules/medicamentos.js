@@ -7,11 +7,17 @@ function renderMedicamentosModule(description) {
   );
   const aviso = hmAviso();
   const avisos = hmEl("div", { style: "margin:12px 0;" });
+  let listaActual = []; // medicamentos cargados (alimenta el filtro del historial general)
+
   const barra = hmEl("div", { style: "margin:12px 0;" });
   const lista = hmEl("div", { className: "medical-params-grid" });
   container.append(aviso, avisos, barra, lista);
 
   barra.append(hmEl("button", { type: "button", className: "modal-btn modal-btn-save", text: "+ Agregar medicamento", onclick: () => abrirFormulario(null) }));
+  barra.append(hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel hm-btn", style: "margin-left:8px;", text: "Historial de stock", onclick: () => {
+    if (typeof hmAbrirHistorialStock !== "function") return;
+    hmAbrirHistorialStock({ origen: "medicamento", medicamentos: listaActual.map((x) => ({ id: x.id, nombre: x.nombre })) });
+  } }));
 
   function abrirFormulario(m) {
     hmModal({
@@ -39,8 +45,11 @@ function renderMedicamentosModule(description) {
     c.append(hmEl("div", { className: "param-value-text", text: m.cantidad_actual + " ", style: "margin-top:6px;" }, hmEl("small", { text: "unidades", style: "font-size:16px;" })));
     c.append(hmEl("div", { style: "font-size:13px;margin-top:4px;", text: m.dias_restantes !== null && m.dias_restantes !== undefined ? `Te alcanza para unos ${m.dias_restantes} ${m.dias_restantes === 1 ? "día" : "días"}.` : "Sin horarios cargados: no podemos estimar cuántos días te alcanzan." }));
     c.append(hmEl("div", { className: "param-status-badge " + (m.stock_bajo ? "status-bad" : "status-good"), text: m.stock_bajo ? "Stock bajo" : "Stock suficiente", style: "margin-top:10px;" }));
-    c.append(hmEl("div", { style: "display:flex;gap:8px;margin-top:12px;" },
+    c.append(hmEl("div", { style: "display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;" },
       hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel", text: "Editar", onclick: () => abrirFormulario(m) }),
+      hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel hm-btn", text: "Historial", "aria-label": "Historial de stock de " + m.nombre, onclick: () => {
+        if (typeof hmAbrirHistorialStock === "function") hmAbrirHistorialStock({ origen: "medicamento", idOrigen: m.id, nombre: m.nombre });
+      } }),
       hmEl("button", { type: "button", className: "modal-btn", style: "background:#ef4444;color:#fff;", text: "Eliminar", onclick: async () => {
         if (!await hmConfirmar({ titulo: "Eliminar medicamento", mensaje: `¿Eliminar ${m.nombre}? Sus recordatorios de toma se desactivan.`, textoConfirmar: "Eliminar", peligro: true })) return;
         const r = await hmApi("medicamentos.php", { accion: "eliminar", id: m.id });
@@ -84,6 +93,7 @@ function renderMedicamentosModule(description) {
     if (r.datos.medicamentos.length === 0) {
       lista.append(hmEl("p", { text: "Todavía no cargaste medicamentos.", style: "grid-column:1/-1;color:#64748b;" }));
     }
+    listaActual = r.datos.medicamentos;
     r.datos.medicamentos.forEach((m) => lista.append(tarjeta(m)));
     cargarAvisos();
   }

@@ -14,7 +14,7 @@ html {
 body {
   color: #333333;
   line-height: 1.6;
-  background-color: #f8f9fa;
+  background-color: transparent;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -27,7 +27,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 140px 20px 80px 20px;
-  background: linear-gradient(135deg, #f8f9fa 0%, #edf7f7 100%);
+  background: transparent; /* se ve el fondo del sitio (styles.css) */
   width: 100%;
 }
 
@@ -320,3 +320,34 @@ body {
   }
 }
 
+/* ======================================================================
+   RELEASE 3 — rol al registrarse, invitación por enlace, recuperación de contraseña
+   ====================================================================== */
+.hm-rol-grupo { border: 2px solid #cbd5e1; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.hm-rol-grupo legend { font-weight: 700; font-size: 14px; color: #2c3e50; padding: 0 6px; }
+.hm-rol-opcion { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; font-size: 16px; font-weight: 600; color: #2c3e50; cursor: pointer; }
+.hm-rol-opcion input { width: 24px; height: 24px; margin-top: 2px; accent-color: #0f766e; flex-shrink: 0; }
+.hm-rol-invitacion { margin: 0; padding: 8px 12px; background: #e0f2f1; border-left: 4px solid #0f766e; border-radius: 6px; font-size: 15px; font-weight: 700; color: #134e4a; }
+.hm-rol-invitacion[hidden] { display: none; }
+
+.hm-invitacion h1 { font-size: 30px; font-weight: 800; color: #2c3e50; margin-bottom: 14px; line-height: 1.25; outline: none; overflow-wrap: anywhere; }
+.hm-inv-texto, .hm-rec-texto { font-size: 17px; color: #334155; margin-bottom: 12px; }
+.hm-inv-nota { font-size: 15px; color: #475569; }
+.hm-inv-lista { margin: 0 0 14px 22px; padding: 0; font-size: 17px; color: #1e293b; display: flex; flex-direction: column; gap: 4px; }
+.hm-inv-aviso, .hm-rec-aviso { padding: 12px 14px; background: #fee2e2; border: 2px solid #b91c1c; border-radius: 10px; color: #7f1d1d; font-weight: 700; margin-bottom: 14px; }
+.hm-inv-botones { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.hm-inv-boton, .hm-rec-boton { min-height: 48px; text-decoration: none; background-color: #0f766e; border-color: #0f766e; margin-top: 6px; }
+.hm-inv-boton:hover, .hm-rec-boton:hover { background-color: #115e59; border-color: #115e59; }
+.hm-inv-boton-sec { background-color: #ffffff; color: #0f766e; }
+.hm-inv-boton-sec:hover { background-color: #e0f2f1; color: #115e59; }
+.hm-inv-boton:focus-visible, .hm-rec-boton:focus-visible, .hm-rol-opcion input:focus-visible,
+#formNueva input:focus-visible, #formPedir input:focus-visible, .toggle-password:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+
+.hm-rec-mensaje { margin-top: 15px; font-weight: 600; color: #334155; }
+.hm-rec-mensaje:empty, .hm-rec-error:empty { margin: 0; }
+.hm-rec-error { color: #b91c1c; font-weight: 700; font-size: 15px; margin-top: 6px; }
+.hm-rec-cuenta { text-align: center; font-weight: 700; color: #475569; margin-top: 6px; }
+.hm-rec-ok { color: #047857; font-weight: 800; }
+.hm-rec-texto[hidden], .hm-rec-cuenta[hidden], .hm-rec-error[hidden], .hm-rec-aviso[hidden] { display: none; }
+#formNueva .password-wrapper input { padding-right: 100px; }
+.toggle-password { min-height: 44px; }

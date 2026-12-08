@@ -45,13 +45,6 @@ const healthFunctions = [
     renderFunctionName: "renderInventarioModule"
   },
   {
-    id: "opcion7",
-    title: "Avisos y recordatorios",
-    description: "Elegí cuándo querés que te avisemos para contarnos cómo te sentís.",
-    isCustomModule: true,
-    renderFunctionName: "renderPreferenciasModule"
-  },
-  {
     id: "opcion8",
     title: "S.O.S.",
     description: "Cargá a quién llamar en una emergencia y mirá tus avisos de ayuda.",
@@ -79,6 +72,11 @@ document.addEventListener("DOMContentLoaded", function () {
 function initLinkPerfil() {
   const link = document.getElementById("linkMiPerfil");
   if (!link) return;
+  // Desde la página de invitación por enlace se llega con user.php#perfil
+  if (location.hash === "#perfil") {
+    const idx = healthFunctions.findIndex(function (f) { return f.id === "opcion9"; });
+    if (idx >= 0) setTimeout(function () { setActiveFunction(idx); }, 0);
+  }
   link.addEventListener("click", function (e) {
     e.preventDefault();
     const idx = healthFunctions.findIndex(function (f) { return f.id === "opcion9"; });

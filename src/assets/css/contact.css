@@ -14,7 +14,7 @@ html {
 body {
   color: #333333;
   line-height: 1.6;
-  background-color: #f8f9fa;
+  background-color: transparent;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -27,7 +27,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 140px 20px 80px 20px;
-  background: linear-gradient(135deg, #f8f9fa 0%, #edf7f7 100%);
+  background: transparent; /* se ve el fondo del sitio (styles.css) */
   width: 100%;
 }
 

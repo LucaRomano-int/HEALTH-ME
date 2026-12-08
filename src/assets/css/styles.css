@@ -14,7 +14,37 @@ html {
 body {
   color: #333333;
   line-height: 1.6;
-  background-color: #f8f9fa;
+  background-color: transparent; /* el fondo es body::before (ver más abajo) */
+}
+
+/* ==========================================
+   FONDO DEL SITIO (imagen celeste con degradé hacia el centro)
+   La imagen queda fija detrás de todo el contenido. El degradé blanco la va tapando
+   hacia el centro para que se lea bien; en los bordes se ve completa.
+   Para ajustarlo, cambiar estas variables:
+     --fondo-centro : qué tan blanco es el centro (0 = nada, 1 = totalmente blanco)
+     --fondo-medio  : intensidad a mitad de camino hacia los bordes
+   ========================================== */
+:root {
+  --fondo-imagen: url("../../../public/fondos/fondo-celeste.jpg");
+  --fondo-blanco: 248, 253, 254;
+  --fondo-centro: 0.78;
+  --fondo-medio: 0.45;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 80% 75% at 50% 50%,
+      rgba(var(--fondo-blanco), var(--fondo-centro)) 0%,
+      rgba(var(--fondo-blanco), var(--fondo-medio)) 45%,
+      rgba(var(--fondo-blanco), 0) 100%),
+    var(--fondo-imagen) center / cover no-repeat;
+  background-color: #dcf6fb;
 }
 
 /* NAVBAR (FIXED Y DINÁMICA CON SCROLL) */
@@ -184,7 +214,7 @@ body {
 /* ABOUT US SECTION */
 .about-section {
   padding: 40px 20px 70px;
-  background-color: #ffffff;
+  background-color: transparent;
 }
 
 .section-title {
@@ -253,7 +283,7 @@ body {
 .download-section {
   padding: 70px 20px;
   text-align: center;
-  background-color: #f1f8f8;
+  background-color: transparent;
   border-top: 1px solid #e2e8f0;
 }
 
@@ -299,7 +329,7 @@ body {
 /* SECCIÓN ¿QUÉ HACE HEALTH ME? */
 .what-it-does-section {
   padding: 80px 20px;
-  background-color: #f8f9fa;
+  background-color: transparent;
   border-top: 1px solid #e2e8f0;
 }
 
@@ -785,7 +815,7 @@ body {
    ========================================== */
 .video-section {
   padding: 60px 20px 80px;
-  background-color: #ffffff;
+  background-color: transparent;
   border-top: 1px solid #e2e8f0;
 }
 
@@ -882,7 +912,7 @@ body {
    ========================================== */
 .download-section {
   padding: 80px 20px;
-  background: linear-gradient(180deg, #f8f9fa 0%, #edf7f7 100%);
+  background: transparent;
   border-top: 1px solid #e2e8f0;
 }
 
@@ -1048,4 +1078,3 @@ body {
     max-width: 280px;
   }
 }
-

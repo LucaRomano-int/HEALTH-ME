@@ -1,6 +1,158 @@
+/* ---------- EXPORTAR REPORTE MENSUAL (api/reporte_mensual.php) ---------- */
+
+const HM_SECCIONES_CSV = [
+  { valor: "todo", texto: "Todo" },
+  { valor: "resumen", texto: "Resumen" },
+  { valor: "mediciones", texto: "Mediciones" },
+  { valor: "estados", texto: "Estado de ánimo" },
+  { valor: "stock", texto: "Stock" }
+];
+const HM_NOMBRE_SECCION = { mediciones: "mediciones", estados: "estado de ánimo", stock: "stock" };
+
+/**
+ * Pide el archivo del reporte. hmApi no sirve acá: la respuesta es un archivo, no JSON.
+ * Devuelve { ok:true, blob, nombre } o { ok:false, estado, mensaje }. Si el servidor responde JSON, es un error.
+ */
+async function hmPedirArchivoReporte(params, extension) {
+  let resp;
+  try {
+    resp = await fetch("api/reporte_mensual.php", {
+      method: "POST", credentials: "include",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+      body: new URLSearchParams(params)
+    });
+  } catch (_) {
+    return { ok: false, estado: 0, mensaje: "No pudimos conectar con el servidor." };
+  }
+  const tipo = resp.headers.get("Content-Type") || "";
+  if (!resp.ok || tipo.indexOf("application/json") !== -1) {
+    let datos = null;
+    try { datos = await resp.json(); } catch (_) { /* sin JSON */ }
+    const mensaje = resp.status === 401 ? "Tu sesión venció. Volvé a iniciar sesión."
+      : (datos && datos.mensaje) || "No pudimos generar el reporte.";
+    return { ok: false, estado: resp.status, mensaje };
+  }
+  let nombre = resp.headers.get("X-Nombre-Archivo") || "";
+  if (!nombre) {
+    const m = (resp.headers.get("Content-Disposition") || "").match(/filename="?([^";]+)"?/i);
+    nombre = m ? m[1] : "";
+  }
+  nombre = nombre.replace(/[\\/:*?"<>|]/g, "_") || ("reporte-mensual." + extension);
+  return { ok: true, blob: await resp.blob(), nombre };
+}
+
+function hmDescargarBlob(blob, nombre) {
+  const url = URL.createObjectURL(blob);
+  const a = hmEl("a", { href: url, download: nombre, style: "display:none;" });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/** Ventana "Exportar reporte": arranca en el período mensual de hoy y se puede ir a los anteriores. */
+async function hmAbrirExportarReporte(idPaciente) {
+  const estado = hmEl("p", { className: "hm-estado-msg", role: "status", "aria-live": "polite" });
+  const errorMsg = hmEl("p", { className: "hm-estado-msg hm-error", role: "alert" });
+  const mostrar = (t, esError = false) => { estado.textContent = esError ? "" : (t || ""); errorMsg.textContent = esError ? (t || "") : ""; };
+  const rotuloPeriodo = hmEl("p", { className: "hm-texto hm-texto-fuerte", text: "Cargando período…", "aria-live": "polite" });
+  const btnAnt = hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel hm-btn", text: "← Mes anterior", disabled: "disabled" });
+  const btnSig = hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel hm-btn", text: "Mes siguiente →", disabled: "disabled" });
+  const zonaAviso = hmEl("div", {});
+  const campoSeccion = hmCampo({ id: "hm-exp-seccion", label: "Qué incluir en el Excel (CSV)", tipo: "select", opciones: HM_SECCIONES_CSV, valor: "todo" });
+  const todasOpciones = Array.from(campoSeccion.input.options).map((o) => o.cloneNode(true));
+  const btnPdf = hmEl("button", { type: "button", className: "modal-btn modal-btn-save hm-btn", text: "Descargar PDF" });
+  const btnCsv = hmEl("button", { type: "button", className: "modal-btn modal-btn-save hm-btn", text: "Descargar Excel (CSV)" });
+  const btnImprimir = hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel hm-btn", text: "Imprimir" });
+  const botones = [btnPdf, btnCsv, btnImprimir];
+  const opciones = hmEl("div", { className: "hm-exportar-botones" }, botones);
+  const btnCerrar = hmEl("button", { type: "button", className: "modal-btn modal-btn-cancel hm-btn", text: "Cerrar" });
+  const dlg = hmDialogo({
+    titulo: "Exportar reporte mensual",
+    cuerpo: hmEl("div", { className: "hm-config-cuerpo" }, hmEl("div", { className: "hm-exportar-botones" }, btnAnt, btnSig), rotuloPeriodo, zonaAviso, campoSeccion.fila, opciones, estado, errorMsg),
+    acciones: [btnCerrar], focoInicial: btnCerrar
+  });
+  btnCerrar.onclick = () => dlg.cerrar();
+
+  let periodo = null;      // { numero, inicio, fin } del período que se está viendo
+  let numeroHoy = null;    // número del período de hoy (no se puede ir más allá)
+  let ocupado = true;
+  function bloquear(valor) {
+    ocupado = valor;
+    botones.forEach((b) => { b.disabled = valor; });
+    campoSeccion.input.disabled = valor;
+    btnAnt.disabled = valor || !periodo || periodo.numero <= 0;
+    btnSig.disabled = valor || !periodo || numeroHoy === null || periodo.numero >= numeroHoy;
+  }
+  bloquear(true);
+
+  async function cargarPeriodo(numero) {
+    bloquear(true);
+    mostrar("Preparando opciones…");
+    const params = { accion: "datos" };
+    if (idPaciente) params.id_usuario = idPaciente;
+    if (numero !== null) params.numero = numero;
+    const datos = await hmApi("reporte_mensual.php", params);
+    if (!dlg.overlay.isConnected) return;
+    if (!datos.ok) { mostrar(hmTextoError(datos, "No pudimos preparar el reporte."), true); bloquear(false); return; }
+    const rep = datos.datos.reporte;
+    periodo = rep.periodo;
+    if (numero === null) numeroHoy = periodo.numero;
+    rotuloPeriodo.textContent = "Del " + hmFecha(periodo.inicio, false) + " al " + hmFecha(periodo.fin, false);
+    // Secciones que el acceso permite (campo "omitidas")
+    campoSeccion.input.replaceChildren(...todasOpciones.map((o) => o.cloneNode(true)));
+    zonaAviso.replaceChildren();
+    const omitidas = rep.omitidas || [];
+    if (omitidas.length) {
+      zonaAviso.append(hmEl("p", { className: "hm-nota", text: "Tu acceso no incluye: " + omitidas.map((o) => HM_NOMBRE_SECCION[o] || o).join(", ") + "." }));
+      Array.from(campoSeccion.input.options).forEach((o) => { if (omitidas.indexOf(o.value) !== -1) o.remove(); });
+    }
+    mostrar("");
+    bloquear(false);
+  }
+  btnAnt.onclick = () => cargarPeriodo(periodo.numero - 1);
+  btnSig.onclick = () => cargarPeriodo(periodo.numero + 1);
+
+  async function exportar(formato) {
+    if (ocupado || !periodo) return;
+    const params = { accion: "exportar", formato, numero: periodo.numero };
+    if (idPaciente) params.id_usuario = idPaciente;
+    if (formato === "csv") params.seccion = campoSeccion.input.value;
+
+    // Para imprimir se abre la pestaña en el mismo clic (si no, el navegador la bloquea) y después se le asigna el archivo
+    let ventana = null;
+    if (formato === "html") {
+      ventana = window.open("", "_blank");
+      if (!ventana) { mostrar("Tu navegador bloqueó la ventana para imprimir. Permití las ventanas emergentes de este sitio y probá de nuevo.", true); return; }
+    }
+    bloquear(true);
+    mostrar("Generando…");
+    const r = await hmPedirArchivoReporte(params, formato);
+    bloquear(false);
+    if (!r.ok) {
+      if (ventana) ventana.close();
+      if (dlg.overlay.isConnected) mostrar(r.mensaje, true);
+      return;
+    }
+    if (formato === "html") {
+      const url = URL.createObjectURL(r.blob);
+      ventana.location = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (dlg.overlay.isConnected) mostrar("Abrimos el reporte en otra pestaña.");
+    } else {
+      hmDescargarBlob(r.blob, r.nombre);
+      if (dlg.overlay.isConnected) mostrar("Listo: se descargó " + r.nombre);
+    }
+  }
+  btnPdf.onclick = () => exportar("pdf");
+  btnCsv.onclick = () => exportar("csv");
+  btnImprimir.onclick = () => exportar("html");
+  cargarPeriodo(null);
+}
+
 /* MÓDULO: DASHBOARD DE SALUD (GRÁFICOS SEPARADOS POR TIPO) */
 function renderDashboardModule(description) {
-  const API_URL = "http://localhost/health-me_backend-php/api/dashboard.php";
+  const API_URL = "/health-me_backend-php/api/dashboard.php";   // desde la raíz del sitio: sirve con cualquier host o puerto
 
   const container = document.createElement("div");
   container.className = "dashboard-wrapper";
@@ -14,6 +166,19 @@ function renderDashboardModule(description) {
   descElem.className = "panel-description";
   descElem.textContent = description;
   container.appendChild(descElem);
+
+  let idPacienteVisto = null;   // solo cuando un acompañante mira los datos de otra persona
+
+  // Exportar el reporte mensual (PDF, Excel/CSV o imprimir)
+  const barraExportar = document.createElement("div");
+  barraExportar.style.cssText = "margin-top: 12px;";
+  const btnExportar = document.createElement("button");
+  btnExportar.type = "button";
+  btnExportar.className = "modal-btn modal-btn-save hm-btn";
+  btnExportar.textContent = "Exportar reporte mensual";
+  btnExportar.addEventListener("click", function () { hmAbrirExportarReporte(idPacienteVisto); });
+  barraExportar.appendChild(btnExportar);
+  container.appendChild(barraExportar);
 
   // Tarjetas de Métricas Resumidas
   const metricsGrid = document.createElement("div");
@@ -172,6 +337,7 @@ function renderDashboardModule(description) {
       const data = await respuesta.json();
 
       if (!data.ok) return;
+      idPacienteVisto = data.rol_usuario === "acompañante" ? data.id_paciente : null;
 
       // Actualizar Tarjetas
       // Cumplimiento = tomas marcadas / tomas que ya tocaban (null = todavía no hay tomas cargadas)

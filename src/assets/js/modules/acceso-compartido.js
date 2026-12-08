@@ -33,7 +33,7 @@ function renderAccesoCompartidoModule() {
     ['ver_medicamentos', 'Medicamentos'],
     ['ver_recordatorios', 'Recordatorios'],
     ['ver_estado_diario', 'Estado diario'],
-    ['ver_dashboard', 'Resumen semanal'],
+    ['ver_dashboard', 'Resumen mensual'],
     ['ver_padecimientos', 'Padecimientos'],
   ];
 
@@ -194,6 +194,7 @@ function renderAccesoCompartidoModule() {
   // ---------- estructura UI ----------
 
   function construir() {
+    construirEnlaces();   // bloque "Invitar con un enlace" (se muestra solo a cuentas afectado)
     // Cabecera turquesa de la tarjeta
     const headerBanner = h('div', { class: 'acceso-card-header' },
       h('h2', { class: 'acceso-header-title' }, 'ACCESO COMPARTIDO E INVITACIONES')
@@ -270,7 +271,8 @@ function renderAccesoCompartidoModule() {
       refs.intro,
       refs.form,
       h('hr', { class: 'acceso-divider' }),
-      refs.bloquePin
+      refs.bloquePin,
+      refs.enlaces
     );
     refs.bloqueInvitar.style.display = 'none';
 
@@ -389,6 +391,13 @@ function renderAccesoCompartidoModule() {
     root.style.display = (hayGrupo || gruposPendientes().length > 0 || hayInvitaciones) ? '' : 'none';
     refs.bloqueGrupo.style.display = hayGrupo ? '' : 'none';
     refs.bloqueInvitar.style.display = puedeInvitar ? '' : 'none';
+    const verEnlaces = puedeInvitar && estado.rol === 'afectado';
+    if (verEnlaces && refs.enlaces.hidden) {
+      refs.enlaces.hidden = false;
+      cargarEnlaces();
+    } else if (!verEnlaces) {
+      refs.enlaces.hidden = true;
+    }
     if (hayGrupo) {
       llenarGrupos(aprobados);
     } else {
@@ -645,6 +654,216 @@ function renderAccesoCompartidoModule() {
     actualizarVisibilidad();
     if (cambio) cargar();
   });
+
+  // ---------- invitar con un enlace (solo cuentas "afectado") ----------
+
+  const VALIDEZ_ENLACE = [[1, '1 hora'], [24, '24 horas'], [72, '3 días'], [168, '7 días']];
+  const ESTADOS_ENLACE = { activo: 'Activo', vencido: 'Vencido', agotado: 'Ya se usó', revocado: 'Revocado' };
+  const PAGINA_INVITACION = '/health-me_frontend/src/views/invitacion.html';
+  let ultimoTotalUsos = null; // para detectar que alguien aceptó y refrescar las listas de acceso
+
+  function mensajeEnlaces(texto, esError) {
+    refs.enlMsg.mostrar(texto, !!esError);
+  }
+
+  function construirEnlaces() {
+    refs.enlNombre = h('input', {
+      type: 'text', id: 'enlace-nombre', class: 'acceso-input-text', maxlength: '100',
+      placeholder: 'Ej: Para mi hija', autocomplete: 'off',
+    });
+    refs.enlValidez = h('select', { id: 'enlace-validez', class: 'acceso-input-text' },
+      VALIDEZ_ENLACE.map(([valor, texto]) => h('option', { value: String(valor), selected: valor === 72 }, texto)));
+    refs.enlUsos = h('input', {
+      type: 'number', id: 'enlace-usos', class: 'acceso-input-text', min: '1', max: '10', step: '1',
+      value: '1', inputmode: 'numeric',
+    });
+    refs.enlCrear = h('button', { type: 'submit', class: 'acceso-btn-submit' }, 'Crear enlace');
+    refs.enlMsg = hmEstado();
+
+    refs.enlForm = h('form', { class: 'acceso-form hm-enlace-form', onsubmit: crearEnlace, novalidate: true },
+      h('div', { class: 'acceso-field-group' },
+        h('label', { for: 'enlace-nombre', class: 'acceso-label' }, 'Nombre del enlace (opcional)'), refs.enlNombre),
+      h('p', { class: 'acceso-empty-text' }, 'Quien acepte el enlace entra a tu grupo y ve toda tu información de salud, igual que con una invitación por correo.'),
+      h('div', { class: 'acceso-field-group' },
+        h('label', { for: 'enlace-validez', class: 'acceso-label' }, 'Validez'), refs.enlValidez),
+      h('div', { class: 'acceso-field-group' },
+        h('label', { for: 'enlace-usos', class: 'acceso-label' }, 'Cantidad de personas que pueden usarlo (1 a 10)'), refs.enlUsos),
+      refs.enlCrear
+    );
+
+    refs.enlTitulo = h('h4', { class: 'acceso-list-title', id: 'enlace-titulo', tabindex: '-1' }, 'Invitar con un enlace');
+    refs.enlLista = h('div', { class: 'acceso-lista', 'aria-live': 'polite' });
+    refs.enlActualizar = h('button', { type: 'button', class: 'acceso-btn-secundario hm-btn-chico', onclick: () => cargarEnlaces() }, 'Actualizar');
+
+    refs.enlaces = h('section', { class: 'hm-enlaces', 'aria-labelledby': 'enlace-titulo', hidden: true },
+      h('hr', { class: 'acceso-divider' }),
+      refs.enlTitulo,
+      h('p', { class: 'acceso-intro-text' }, 'Generá un enlace para mandar por WhatsApp, correo o donde prefieras. Quien lo abra con una cuenta de acompañante podrá aceptarlo.'),
+      refs.enlForm,
+      refs.enlMsg,
+      h('div', { class: 'hm-enlaces-cabecera' },
+        h('h3', { class: 'acceso-list-title' }, 'Mis enlaces'), refs.enlActualizar),
+      refs.enlLista
+    );
+
+    // Al volver a esta pestaña del navegador se revisa si alguien aceptó mientras tanto
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && root.isConnected && !refs.enlaces.hidden) {
+        cargarEnlaces();
+      }
+    });
+  }
+
+  async function crearEnlace(ev) {
+    ev.preventDefault();
+    const body = {};
+    const etiqueta = refs.enlNombre.value.trim();
+    if (etiqueta) {
+      body.etiqueta = etiqueta;
+    }
+    if (estado.grupoId) {
+      body.id_grupo = Number(estado.grupoId);
+    }
+    const usos = Number(refs.enlUsos.value);
+    if (!Number.isInteger(usos) || usos < 1 || usos > 10) {
+      mensajeEnlaces('La cantidad de personas tiene que ser un número entero de 1 a 10.', true);
+      refs.enlUsos.focus();
+      return;
+    }
+    body.horas_validez = Number(refs.enlValidez.value);
+    body.usos_max = usos;
+
+    refs.enlCrear.disabled = true;
+    mensajeEnlaces('Creando el enlace…');
+    try {
+      const d = await api('enlace_crear', { method: 'POST', body });
+      mensajeEnlaces('');
+      refs.enlForm.reset();
+      mostrarEnlaceCreado(d.enlace);
+      await cargarEnlaces();
+    } catch (e) {
+      mensajeEnlaces(e.message, true);
+    } finally {
+      refs.enlCrear.disabled = false;
+    }
+  }
+
+  /** Ventana con el enlace recién creado. Es la única vez que se puede ver: el servidor no lo vuelve a entregar. */
+  function mostrarEnlaceCreado(enlace) {
+    const url = enlace.url || (window.location.origin + PAGINA_INVITACION + '?t=' + encodeURIComponent(enlace.token));
+    const vence = hmFecha(enlace.expira_en);
+    const texto = `Te invito a acompañarme en HealthMe. Abrí este enlace: ${url} (vence el ${vence})`;
+    const asunto = 'Invitación a HealthMe';
+
+    const campoUrl = h('input', { type: 'text', id: 'enlace-url', class: 'hm-campo', readonly: true, value: url, 'aria-describedby': 'enlace-aviso' });
+    campoUrl.addEventListener('focus', () => campoUrl.select());
+    const msgEstado = hmEstado();
+
+    const btnCopiar = h('button', { type: 'button', class: 'modal-btn modal-btn-save hm-btn' }, 'Copiar');
+    btnCopiar.addEventListener('click', async () => {
+      const ok = await hmCopiar(url, campoUrl);
+      msgEstado.mostrar(ok ? 'Enlace copiado.' : 'No pudimos copiarlo solo: tocá el campo, seleccioná todo y copialo.', !ok);
+    });
+    const acciones = [btnCopiar];
+    if (navigator.share) {
+      const btnCompartir = h('button', { type: 'button', class: 'modal-btn modal-btn-save hm-btn' }, 'Compartir');
+      btnCompartir.addEventListener('click', async () => {
+        try {
+          await navigator.share({ title: asunto, text: texto });
+        } catch (e) {
+          if (e && e.name !== 'AbortError') {
+            msgEstado.mostrar('No pudimos abrir el menú de compartir. Usá «Copiar».', true);
+          }
+        }
+      });
+      acciones.push(btnCompartir);
+    }
+    acciones.push(
+      h('a', { class: 'modal-btn modal-btn-cancel hm-btn', href: 'https://wa.me/?text=' + encodeURIComponent(texto), target: '_blank', rel: 'noopener noreferrer' }, 'WhatsApp'),
+      h('a', { class: 'modal-btn modal-btn-cancel hm-btn', href: 'mailto:?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(texto) }, 'Correo')
+    );
+
+    const btnCerrar = h('button', { type: 'button', class: 'modal-btn modal-btn-cancel hm-btn' }, 'Cerrar');
+    const cuerpo = h('div', { class: 'hm-config-cuerpo' },
+      h('p', { class: 'hm-aviso-fuerte', id: 'enlace-aviso', role: 'alert' },
+        h('span', { 'aria-hidden': 'true' }, '⚠ '),
+        h('strong', {}, 'Guardá este enlace ahora: por seguridad no se puede volver a ver. Si lo perdés, creá otro.')),
+      h('p', { class: 'hm-texto' }, `Vence el ${vence}. Pueden usarlo ${enlace.usos_max} ${Number(enlace.usos_max) === 1 ? 'persona' : 'personas'}.`),
+      h('div', { class: 'hm-campo-grupo' }, h('label', { for: 'enlace-url', class: 'acceso-label' }, 'Enlace'), campoUrl),
+      h('div', { class: 'hm-exportar-botones' }, ...acciones),
+      msgEstado
+    );
+    const dlg = hmDialogo({ titulo: 'Tu enlace está listo', cuerpo, acciones: [btnCerrar], focoInicial: btnCopiar });
+    btnCerrar.addEventListener('click', () => dlg.cerrar());
+  }
+
+  async function cargarEnlaces() {
+    try {
+      const d = await api('enlace_listar', { method: 'POST', body: {} });
+      const lista = d.enlaces || [];
+      const total = lista.reduce((a, e) => a + Number(e.usos || 0), 0);
+      pintarEnlaces(lista);
+      const cambio = ultimoTotalUsos !== null && total !== ultimoTotalUsos;
+      ultimoTotalUsos = total;
+      if (cambio) {
+        await refrescarTodo(); // alguien aceptó: se actualizan también las listas de acceso
+      }
+    } catch (e) {
+      refs.enlLista.replaceChildren(h('p', { class: 'acceso-msg error', role: 'alert' }, e.message));
+    }
+  }
+
+  function pintarEnlaces(enlaces) {
+    if (!enlaces.length) {
+      refs.enlLista.replaceChildren(h('p', { class: 'acceso-empty-text' }, 'Todavía no creaste enlaces'));
+      return;
+    }
+    refs.enlLista.replaceChildren(h('ul', { class: 'acceso-ul' }, enlaces.map(filaEnlace)));
+  }
+
+  function filaEnlace(e) {
+    const aceptados = e.aceptado_por || [];
+    const nombre = e.etiqueta || 'Sin nombre';
+    const botones = [];
+    if (e.estado === 'activo') {
+      const b = h('button', { type: 'button', class: 'acceso-btn-danger small', 'aria-label': `Revocar el enlace ${nombre}` }, 'Revocar');
+      b.addEventListener('click', () => revocarEnlace(e, b));
+      botones.push(b);
+    }
+    return h('li', { class: 'acceso-li hm-enlace-fila' },
+      h('div', { class: 'acceso-li-info' },
+        h('strong', {}, nombre), ' ',
+        h('span', { class: 'hm-etiqueta-estado hm-estado-' + e.estado }, ESTADOS_ENLACE[e.estado] || e.estado),
+        h('div', {}, `Usos: ${e.usos} de ${e.usos_max}`),
+        h('div', {}, `Vence el ${hmFecha(e.expira_en)}`),
+        h('div', {}, aceptados.length
+          ? 'Lo aceptó: ' + aceptados.map((a) => `${a.nombre} (${hmFecha(a.usado_en, false)})`).join(', ')
+          : 'Todavía nadie lo aceptó')
+      ),
+      h('div', { class: 'acceso-li-actions' }, ...botones)
+    );
+  }
+
+  async function revocarEnlace(e, boton) {
+    const confirmado = await hmConfirmar({
+      titulo: 'Revocar enlace',
+      texto: 'Nadie más podrá usar este enlace. Quienes ya lo aceptaron conservan su acceso; para quitárselo andá a «Personas con acceso a mis datos».',
+      textoOk: 'Revocar', peligro: true,
+    });
+    if (!confirmado) {
+      return;
+    }
+    boton.disabled = true;
+    try {
+      const d = await api('enlace_revocar', { method: 'POST', body: { id: e.id } });
+      await cargarEnlaces();
+      mensajeEnlaces(d.mensaje || 'Enlace revocado.', false);
+      refs.enlTitulo.focus();
+    } catch (err) {
+      mensajeEnlaces(err.message, true);
+      boton.disabled = false;
+    }
+  }
 
   construir();
   if (Array.isArray(window.hmGrupos)) {

@@ -85,8 +85,11 @@ function inventarioNormalizar(fila) {
 
 /* ---------- INTERFAZ ---------- */
 
+const HM_NOTA_CONSUMO = "El consumo diario no figura en el historial: se calcula solo.";
+
 function renderInventarioModule(description) {
     let medicamentos = [];
+    let idPaciente = null;   // solo se usa cuando un acompañante mira el inventario de otra persona
     let editandoId = null;
 
     const container = document.createElement("div");
@@ -101,6 +104,27 @@ function renderInventarioModule(description) {
     descElem.className = "panel-description";
     descElem.textContent = description;
     container.appendChild(descElem);
+
+    /* HISTÓRICO DE STOCK (todos los medicamentos) */
+    const barraHistorial = document.createElement("div");
+    barraHistorial.className = "hm-barra-historial";
+    const btnHistorialGeneral = document.createElement("button");
+    btnHistorialGeneral.type = "button";
+    btnHistorialGeneral.className = "inv-btn inv-btn-ghost hm-btn";
+    btnHistorialGeneral.textContent = "Historial de stock";
+    btnHistorialGeneral.addEventListener("click", function () {
+        if (typeof hmAbrirHistorialStock !== "function") {
+            return;
+        }
+        hmAbrirHistorialStock({
+            origen: "inventario",
+            idUsuario: idPaciente,
+            medicamentos: medicamentos.map(function (m) { return { id: m.id, nombre: m.nombre }; }),
+            nota: HM_NOTA_CONSUMO
+        });
+    });
+    barraHistorial.appendChild(btnHistorialGeneral);
+    container.appendChild(barraHistorial);
 
     const alertasBox = document.createElement("div");
     alertasBox.className = "inv-alertas";
@@ -267,6 +291,19 @@ function renderInventarioModule(description) {
         acciones.appendChild(btnEditar);
         acciones.appendChild(btnBorrar);
         head.appendChild(acciones);
+
+        /* Historial de este medicamento (queda fuera de .inv-card-actions: el acompañante también puede verlo) */
+        const btnHistorial = document.createElement("button");
+        btnHistorial.type = "button";
+        btnHistorial.className = "inv-btn inv-btn-ghost hm-btn-chico";
+        btnHistorial.textContent = "Historial";
+        btnHistorial.setAttribute("aria-label", "Historial de stock de " + med.nombre);
+        btnHistorial.addEventListener("click", function () {
+            if (typeof hmAbrirHistorialStock === "function") {
+                hmAbrirHistorialStock({ origen: "inventario", idOrigen: med.id, idUsuario: idPaciente, nombre: med.nombre, nota: HM_NOTA_CONSUMO });
+            }
+        });
+        head.appendChild(btnHistorial);
         card.appendChild(head);
 
         const cantidad = document.createElement("div");
@@ -454,6 +491,7 @@ function renderInventarioModule(description) {
         .then(function (resp) {
             if (resp.ok) {
                 medicamentos = resp.medicamentos.map(inventarioNormalizar);
+                idPaciente = resp.rol_usuario === 'acompañante' ? resp.id_paciente : null;
                 dibujar();
 
                 // NUEVO: Ocultar controles si es acompañante

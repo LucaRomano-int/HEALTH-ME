@@ -15,7 +15,7 @@ body {
   flex: 1;
   display: flex;
   padding: 120px 30px 20px 30px;
-  background: linear-gradient(135deg, #f8f9fa 0%, #edf7f7 100%);
+  background: transparent; /* se ve el fondo del sitio (styles.css) */
   width: 100%;
   box-sizing: border-box;
   overflow: hidden;
@@ -2275,3 +2275,74 @@ body {
   background-color: #fee2e2;
   color: #7f1d1d;
 }
+
+
+/* ======================================================================
+   RELEASE 3 — reagendar, histórico de stock, exportar reporte, enlaces
+   ====================================================================== */
+/* Ventanas accesibles (hmDialogo) */
+.hm-dialogo-overlay { padding: 12px; box-sizing: border-box; }
+.hm-dialogo { max-width: 520px; max-height: 92vh; overflow-y: auto; }
+.hm-dialogo-ancho { max-width: 920px; }
+.hm-dialogo-acciones { flex-wrap: wrap; }
+.hm-btn, .hm-dialogo .modal-btn, .hm-acciones-detalle .modal-btn, #modalDetalleRecordatorio .modal-btn { min-height: 44px; }
+.hm-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; font-size: 15px; }
+.hm-btn-chico { min-height: 44px; padding: 6px 14px; font-size: 14px; }
+.hm-btn-peligro { background: #b91c1c; color: #ffffff; }
+.hm-dialogo .modal-btn-save { background-color: #0f766e; }
+.hm-dialogo button:focus-visible, .hm-dialogo a:focus-visible, .hm-dialogo input:focus-visible,
+.hm-dialogo select:focus-visible, .hm-enlaces button:focus-visible, .hm-enlaces input:focus-visible,
+.hm-enlaces select:focus-visible, .hm-enlace-btn:focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+.hm-acciones-detalle { flex-wrap: wrap; }
+.hm-enlace-btn { align-self: flex-start; background: none; border: 0; color: #0f766e; text-decoration: underline; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; min-height: 44px; padding: 0 4px; }
+
+.hm-texto { margin: 0; font-size: 16px; color: #334155; overflow-wrap: anywhere; }
+.hm-texto-fuerte { font-weight: 700; }
+.hm-nota { margin: 0; padding: 10px 12px; background: #fef3c7; border-left: 4px solid #b45309; border-radius: 6px; font-size: 15px; font-weight: 600; color: #78350f; }
+.hm-aviso-fuerte { margin: 0; padding: 12px 14px; background: #fee2e2; border: 2px solid #b91c1c; border-radius: 8px; color: #7f1d1d; font-size: 16px; }
+.hm-estado-caja .hm-estado-msg { margin: 0; min-height: 0; }
+.hm-lista-simple { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: #334155; }
+.hm-solo-lectores { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Histórico de stock */
+.hm-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; align-items: end; }
+.hm-filtros-botones { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
+.hm-resumen-mes { padding: 12px 14px; background: #f0fafa; border: 2px solid #5cb8bc; border-radius: 10px; }
+.hm-resumen-mes[hidden], .hm-paginacion[hidden], .hm-enlaces[hidden] { display: none; }
+.hm-paginacion { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hm-pagina-info { font-weight: 700; color: #334155; }
+.hm-tabla-scroll { overflow-x: auto; }
+.hm-tabla { width: 100%; border-collapse: collapse; font-size: 15px; }
+.hm-tabla th { text-align: left; padding: 8px 10px; background: #e2f3f3; color: #134e4a; font-weight: 800; white-space: nowrap; }
+.hm-tabla td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; color: #1e293b; }
+.hm-cambio { font-size: 16px; font-variant-numeric: tabular-nums; }
+.hm-cambio-sube { color: #047857; }
+.hm-cambio-baja { color: #b91c1c; }
+.hm-barra-historial { margin: 10px 0; }
+.inv-card-actions { flex-wrap: wrap; }
+.hm-motivo-reposicion { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 13px; font-weight: 700; color: #334155; }
+.hm-motivo-reposicion input { min-height: 44px; padding: 8px 10px; border: 2px solid #94a3b8; border-radius: 8px; font: inherit; font-size: 15px; box-sizing: border-box; width: 100%; }
+
+@media (max-width: 640px) {
+  .hm-tabla-apilable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .hm-tabla-apilable, .hm-tabla-apilable tbody, .hm-tabla-apilable tr, .hm-tabla-apilable td { display: block; width: 100%; box-sizing: border-box; }
+  .hm-tabla-apilable tr { border: 2px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; background: #ffffff; }
+  .hm-tabla-apilable td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; }
+  .hm-tabla-apilable td::before { content: attr(data-label); font-weight: 800; color: #475569; flex: 0 0 40%; text-align: left; }
+}
+
+/* Exportar reporte */
+.hm-exportar-botones { display: flex; flex-wrap: wrap; gap: 10px; }
+.hm-exportar-botones .modal-btn { flex: 1 1 150px; }
+
+/* Invitar con un enlace */
+.hm-enlaces { margin-top: 8px; }
+.hm-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.hm-fieldset legend { padding: 0; margin-bottom: 6px; }
+.hm-enlace-form { display: flex; flex-direction: column; gap: 14px; }
+.hm-enlaces-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hm-enlace-fila button { min-height: 44px; }
+.hm-etiqueta-estado { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; border: 2px solid #64748b; color: #334155; background: #f1f5f9; }
+.hm-estado-activo { border-color: #047857; color: #065f46; background: #d1fae5; }
+.hm-estado-vencido, .hm-estado-revocado { border-color: #b91c1c; color: #7f1d1d; background: #fee2e2; }
+.hm-estado-agotado { border-color: #b45309; color: #78350f; background: #fef3c7; }

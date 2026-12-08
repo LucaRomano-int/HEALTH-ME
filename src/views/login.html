@@ -120,6 +120,19 @@
             </div>
           </div>
 
+          <fieldset class="hm-rol-grupo">
+            <legend>¿Cómo vas a usar HealthMe?</legend>
+            <p class="hm-rol-invitacion" id="regInvitacionAyuda" role="status" hidden>Te invitaron a acompañar a alguien.</p>
+            <label class="hm-rol-opcion" for="regRolAfectado">
+              <input type="radio" id="regRolAfectado" name="rol" value="afectado" checked required>
+              <span>Voy a usar HealthMe para mi propio seguimiento</span>
+            </label>
+            <label class="hm-rol-opcion" for="regRolAcompanante">
+              <input type="radio" id="regRolAcompanante" name="rol" value="acompañante" required>
+              <span>Voy a acompañar a otra persona</span>
+            </label>
+          </fieldset>
+
           <button type="submit" class="btn-health-pill">Crear Cuenta</button>
         </form>
 
